@@ -13,7 +13,7 @@ import {
     useGetUsersNerfedQuery,
     useGetUsersByCoinsQuery
 } from "~/features/users/usersApiSlice";
-import type { User } from "~/features/users/usersApiSlice";
+import type { BulkCreatedUsers, User } from "~/features/users/usersApiSlice";
 import { useDebounce, defaultHeaders } from "~/base/helpers";
 import { ROOT_URL } from "~/base/consts";
 import Loading from "~/components/loading";
@@ -144,10 +144,14 @@ export default function Home() {
     }
 
 
-    function mapUsersWithPasswordsForCSV(usersPasswords: Map<String, String>) {
-        let csv = "Username,Password\n";
-        for (let [username, password] of Object.entries(usersPasswords)) {
-            csv += `${username},${password}\n`;
+    function escapeCsvUsername(username: string) {
+        return /[,"\r\n]/.test(username) ? `"${username.replace(/"/g, '""')}"` : username;
+    }
+
+    function mapUsersWithPasswordsForCSV(usersPasswords: BulkCreatedUsers) {
+        let csv = "Username,Password,Id\n";
+        for (const [username, { password, id }] of Object.entries(usersPasswords)) {
+            csv += `${escapeCsvUsername(username)},${password},${id}\n`;
         }
         return csv;
     }
@@ -253,7 +257,7 @@ export default function Home() {
     function mapUsersForCSV(allUsersList: User[]) {
         if (!allUsersList || allUsersList.length === 0) return "";
 
-        let csv = "Position,Username,Score,Coins\n";
+        let csv = "Position,Username,Score,Coins,Id\n";
         const filteredUsers = allUsersList.filter((user: User) => user.lineupRating > 0);
 
         const sortedUsers = [...filteredUsers].sort(compareUsers);
@@ -273,7 +277,7 @@ export default function Home() {
                 usersAtCurrentPosition++;
             }
 
-            csv += `${currentPosition},${user.username},${score},${user.coins}\n`;
+            csv += `${currentPosition},${escapeCsvUsername(user.username)},${score},${user.coins},${user.id}\n`;
         });
 
         return csv;
@@ -281,7 +285,7 @@ export default function Home() {
 
     function downloadCSV() {
         const element = document.createElement("a");
-        const file = new Blob([mapUsersWithPasswordsForCSV(usersPasswords!)], { type: "text/plain" });
+        const file = new Blob([mapUsersWithPasswordsForCSV(usersPasswords!)], { type: "text/csv" });
         element.href = URL.createObjectURL(file);
         element.download = "users.csv";
         document.body.appendChild(element); // Required for this to work in FireFox
@@ -418,7 +422,7 @@ export default function Home() {
                                         </thead>
 
                                         <tbody>
-                                            {Object.entries(usersPasswords).slice(0, 5).map(([username, password]) => (
+                                            {Object.entries(usersPasswords).slice(0, 5).map(([username, { password }]) => (
                                                 <tr className="border" key={username}>
                                                     <td className="border px-2 py-1.5">{username}</td>
                                                     <td className="border px-2 py-1.5">{password}</td>

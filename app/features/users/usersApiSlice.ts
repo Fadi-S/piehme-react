@@ -20,7 +20,9 @@ interface User {
     totalCoinsEarned?: number;
 }
 
-export type { User };
+type BulkCreatedUsers = Record<string, { password: string; id: number }>;
+
+export type { User, BulkCreatedUsers };
 
 // Define a service using a base URL and expected endpoints
 export const usersApiSlice = createApi({
@@ -140,7 +142,7 @@ export const usersApiSlice = createApi({
             invalidatesTags: ["Users"],
         }),
 
-        createUsersBulk: build.mutation<Map<String, String>, { usernames: string[] }>({
+        createUsersBulk: build.mutation<BulkCreatedUsers, { usernames: string[] }>({
             query: ({ usernames }) => {
                 return {
                     url: `ostaz/users/bulk`,
