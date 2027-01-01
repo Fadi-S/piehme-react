@@ -164,6 +164,25 @@ interface AttemptedAllQuizUser {
     publishedQuizzesCount: number;
 }
 
+interface UserCoinsAuditDTO {
+    userId: number;
+    username: string;
+    attendanceTableIncome: number;
+    attendanceTxIncome: number;
+    attendanceDiff: number;
+    quizIncome: number;
+    adminManualIncome: number;
+    adminFixesIncome: number;
+    totalIncome: number;
+    currentWalletCoins: number;
+    ownedPlayersValue: number;
+    ownedIconsValue: number;
+    ownedPositionsValue: number;
+    currentRatingValue: number;
+    totalAccounted: number;
+    difference: number;
+}
+
 export const insightsApiSlice = createApi({
     baseQuery: fetchBaseQuery({
         baseUrl: ROOT_URL,
@@ -240,6 +259,23 @@ export const insightsApiSlice = createApi({
         getUsersAttemptedAllQuizzes: build.query<Pagination<AttemptedAllQuizUser>, PageRequest>({
             query: (req) => `ostaz/insights/stats/users/attempted-all${queryParamsFromRequest(req)}`,
         }),
+
+        getUsersCoinsAudit: build.query<UserCoinsAuditDTO[], { levelId?: number; schoolYearId?: number } | void>({
+            query: (args) => {
+                const params = new URLSearchParams();
+                if (args && "levelId" in args && args.levelId !== undefined) {
+                    params.set("levelId", String(args.levelId));
+                }
+                if (args && "schoolYearId" in args && args.schoolYearId !== undefined) {
+                    params.set("schoolYearId", String(args.schoolYearId));
+                }
+                const queryString = params.toString();
+                return queryString
+                    ? `ostaz/insights/stats/users/coins-audit?${queryString}`
+                    : "ostaz/insights/stats/users/coins-audit";
+            },
+            providesTags: ["Insights"],
+        }),
     }),
 });
 
@@ -257,6 +293,7 @@ export const {
     useGetQuestionDistributionQuery,
     useGetBestSellerPlayersQuery,
     useGetUsersAttemptedAllQuizzesQuery,
+    useGetUsersCoinsAuditQuery,
 } = insightsApiSlice;
 
 export type {
@@ -276,4 +313,5 @@ export type {
     ReorderPermutation,
     ChartPoint,
     AttemptedAllQuizUser,
+    UserCoinsAuditDTO,
 };
