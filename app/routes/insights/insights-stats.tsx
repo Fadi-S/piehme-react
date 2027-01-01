@@ -17,6 +17,7 @@ import {
     useGetTopOverallUsersQuery,
     useGetTopValueUsersQuery,
     useGetUsersAttemptedAllQuizzesQuery,
+    useGetUsersCoinsAuditQuery,
     type AttemptedAllQuizUser,
     type BestSeller,
     type ChartPoint,
@@ -25,9 +26,12 @@ import {
     type QuestionDistribution,
     type QuizDifficulty,
     type ReorderPermutation,
+    type UserCoinsAuditDTO,
     type UserMetricRow,
     type WrittenAnswerGroup,
 } from "~/features/insights/insightsApiSlice";
+import { useGetAdminQuery } from "~/features/admins/adminsApiSlice";
+import { getFromLocalStorage } from "~/base/helpers";
 import type { Pagination as PaginationType, PageRequest } from "~/types/pagination";
 
 const PAGE_SIZE = 10;
@@ -489,6 +493,171 @@ function BestSellerTable({
     );
 }
 
+function formatAuditNumber(value: number) {
+    return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function CoinsAuditTable({
+    rows,
+    isLoading,
+    hasError,
+}: {
+    rows: UserCoinsAuditDTO[];
+    isLoading: boolean;
+    hasError: boolean;
+}) {
+    const [expandedUserIds, setExpandedUserIds] = useState<Set<number>>(() => new Set());
+
+    if (isLoading || hasError || rows.length === 0) {
+        return renderCardState(isLoading, hasError);
+    }
+
+    const toggleRow = (userId: number) => {
+        setExpandedUserIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(userId)) {
+                next.delete(userId);
+            } else {
+                next.add(userId);
+            }
+            return next;
+        });
+    };
+
+    const allExpanded = rows.length > 0 && expandedUserIds.size === rows.length;
+    const toggleAll = () => {
+        if (allExpanded) {
+            setExpandedUserIds(new Set());
+        } else {
+            setExpandedUserIds(new Set(rows.map((row) => row.userId)));
+        }
+    };
+
+    const diffBadgeClass = (value: number) => (
+        value !== 0
+            ? "inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700"
+            : "inline-flex rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-semibold text-green-700"
+    );
+
+    return (
+        <div className="space-y-3">
+            <div className="flex justify-end">
+                <Button color="gray" width="w-auto" onClick={toggleAll}>
+                    {allExpanded ? "Collapse all" : "Expand all"}
+                </Button>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-gray-200">
+                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                    <thead className="bg-gray-50">
+                        <tr>
+                            <th className="w-10 px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500" />
+                            <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">User</th>
+                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Total Income</th>
+                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Wallet</th>
+                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Total Accounted</th>
+                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Diff</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200 bg-white">
+                        {rows.map((row) => {
+                            const isExpanded = expandedUserIds.has(row.userId);
+                            return (
+                                <React.Fragment key={`coins-audit-${row.userId}`}>
+                                    <tr
+                                        onClick={() => toggleRow(row.userId)}
+                                        className={`cursor-pointer transition-colors hover:bg-amber-50/40 ${isExpanded ? "bg-amber-50/30" : ""}`}
+                                    >
+                                        <td className="px-3 py-3 text-center text-gray-400">
+                                            <svg
+                                                className={`mx-auto h-4 w-4 transition-transform duration-200 ${isExpanded ? "rotate-90 text-amber-600" : "text-gray-400"}`}
+                                                viewBox="0 0 20 20"
+                                                fill="currentColor"
+                                                aria-hidden="true"
+                                            >
+                                                <path
+                                                    fillRule="evenodd"
+                                                    d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z"
+                                                    clipRule="evenodd"
+                                                />
+                                            </svg>
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            <div className="font-medium text-gray-900">{row.username}</div>
+                                            <div className="text-xs text-gray-400">ID #{row.userId}</div>
+                                        </td>
+                                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-gray-900">
+                                            {formatAuditNumber(row.totalIncome)}
+                                        </td>
+                                        <td className="px-4 py-3 text-right tabular-nums text-gray-700">
+                                            {formatAuditNumber(row.currentWalletCoins)}
+                                        </td>
+                                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-gray-900">
+                                            {formatAuditNumber(row.totalAccounted)}
+                                        </td>
+                                        <td className="px-4 py-3 text-right tabular-nums">
+                                            <span className={diffBadgeClass(row.difference)}>
+                                                {formatAuditNumber(row.difference)}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    {isExpanded && (
+                                        <tr className="bg-gray-50/80">
+                                            <td colSpan={6} className="px-6 py-4">
+                                                <div className="grid gap-4 md:grid-cols-2">
+                                                    <div className="rounded-lg border border-gray-200 bg-white p-4">
+                                                        <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-amber-700">
+                                                            Income Breakdown
+                                                        </div>
+                                                        <dl className="grid grid-cols-2 gap-y-2 text-xs">
+                                                            <dt className="text-gray-500">Attendance Table</dt>
+                                                            <dd className="text-right font-medium tabular-nums text-gray-900">{formatAuditNumber(row.attendanceTableIncome)}</dd>
+                                                            <dt className="text-gray-500">Attendance Tx</dt>
+                                                            <dd className="text-right font-medium tabular-nums text-gray-900">{formatAuditNumber(row.attendanceTxIncome)}</dd>
+                                                            <dt className="text-gray-500">Attendance Diff</dt>
+                                                            <dd className="text-right tabular-nums">
+                                                                <span className={diffBadgeClass(row.attendanceDiff)}>
+                                                                    {formatAuditNumber(row.attendanceDiff)}
+                                                                </span>
+                                                            </dd>
+                                                            <dt className="text-gray-500">Quiz Income</dt>
+                                                            <dd className="text-right font-medium tabular-nums text-gray-900">{formatAuditNumber(row.quizIncome)}</dd>
+                                                            <dt className="text-gray-500">Admin Manual</dt>
+                                                            <dd className="text-right font-medium tabular-nums text-gray-900">{formatAuditNumber(row.adminManualIncome)}</dd>
+                                                            <dt className="text-gray-500">Admin Fixes</dt>
+                                                            <dd className="text-right font-medium tabular-nums text-gray-900">{formatAuditNumber(row.adminFixesIncome)}</dd>
+                                                        </dl>
+                                                    </div>
+                                                    <div className="rounded-lg border border-gray-200 bg-white p-4">
+                                                        <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-amber-700">
+                                                            Accounted Breakdown
+                                                        </div>
+                                                        <dl className="grid grid-cols-2 gap-y-2 text-xs">
+                                                            <dt className="text-gray-500">Current Wallet</dt>
+                                                            <dd className="text-right font-medium tabular-nums text-gray-900">{formatAuditNumber(row.currentWalletCoins)}</dd>
+                                                            <dt className="text-gray-500">Owned Players</dt>
+                                                            <dd className="text-right font-medium tabular-nums text-gray-900">{formatAuditNumber(row.ownedPlayersValue)}</dd>
+                                                            <dt className="text-gray-500">Owned Icons</dt>
+                                                            <dd className="text-right font-medium tabular-nums text-gray-900">{formatAuditNumber(row.ownedIconsValue)}</dd>
+                                                            <dt className="text-gray-500">Owned Positions</dt>
+                                                            <dd className="text-right font-medium tabular-nums text-gray-900">{formatAuditNumber(row.ownedPositionsValue)}</dd>
+                                                            <dt className="text-gray-500">Current Rating</dt>
+                                                            <dd className="text-right font-medium tabular-nums text-gray-900">{formatAuditNumber(row.currentRatingValue)}</dd>
+                                                        </dl>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )}
+                                </React.Fragment>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
 function DistributionPanel({
     distribution,
     isLoading,
@@ -714,6 +883,12 @@ export default function InsightsStats() {
     const [modalPendingQuizSlug, setModalPendingQuizSlug] = useState<string | null>(null);
     const [modalSelectedQuizQuestionId, setModalSelectedQuizQuestionId] = useState<number | null>(null);
     const [modalPendingQuizQuestionId, setModalPendingQuizQuestionId] = useState<number | null>(null);
+    const currentAdminId = Number(getFromLocalStorage("userId"));
+    const { data: currentAdmin } = useGetAdminQuery(
+        { id: currentAdminId },
+        { skip: !Number.isFinite(currentAdminId) || currentAdminId <= 0 },
+    );
+    const currentSchoolYearId = currentAdmin?.schoolYear?.id;
 
     const previewRequest = useMemo(() => getPageRequest(), []);
 
@@ -730,6 +905,12 @@ export default function InsightsStats() {
     });
     const { data: bestSellerPage, isLoading: isBestSellerLoading, error: bestSellerError } = useGetBestSellerPlayersQuery(previewRequest);
     const { data: attemptedAllPage, isLoading: isAttemptedAllLoading, error: attemptedAllError } = useGetUsersAttemptedAllQuizzesQuery(previewRequest);
+    const {
+        data: coinsAuditRows = [],
+        isLoading: isCoinsAuditLoading,
+        isFetching: isCoinsAuditFetching,
+        error: coinsAuditError,
+    } = useGetUsersCoinsAuditQuery(currentSchoolYearId ? { schoolYearId: currentSchoolYearId } : undefined);
     const {
         data: hardestQuestionsByQuizPage,
         isLoading: isHardestQuestionsByQuizLoading,
@@ -1497,6 +1678,14 @@ export default function InsightsStats() {
                         />
                     </ViewAllCard>
                 </div>
+
+                <Card title="Users Coins Audit" className="h-full">
+                    <CoinsAuditTable
+                        rows={coinsAuditRows}
+                        isLoading={isCoinsAuditLoading || isCoinsAuditFetching}
+                        hasError={!!coinsAuditError}
+                    />
+                </Card>
             </div>
 
             <FullscreenInsightsModal
